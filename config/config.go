@@ -11,7 +11,7 @@ type Config struct {
 	DBUser     string
 	DBPassword string
 	DBName     string
-
+	
 	RazorpayKeyID         string
 	RazorpayKeySecret     string
 	RazorpayWebhookSecret string
@@ -21,6 +21,7 @@ type Config struct {
 	SMTPUser  string
 	SMTPPass  string
 	EmailFrom string
+	
 	KafkaBrokers  string
 	KafkaTopic    string
 	KafkaDLQTopic string
@@ -32,8 +33,8 @@ func LoadConfig() {
 	envLocations := []string{
 		".env",              
 		"config/.env",      
-		"../config/.env",   
-		// "../../config/.env", 
+		// "../config/.env",   
+		// // "../../config/.env", 
 	}
 
 	for _, location := range envLocations {
