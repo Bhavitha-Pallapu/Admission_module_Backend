@@ -7,9 +7,7 @@
 -- - DLQ messages for failed event processing
 -- - Webhook audit and tracking
 
--- ============================================
--- 1. BASE TABLES
--- ============================================
+
 
 -- Counselor table
 CREATE TABLE IF NOT EXISTS counselor (
