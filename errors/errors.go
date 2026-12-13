@@ -1,133 +1,145 @@
+// Package errors defines the application's standard error type.
 package errors
 
 import (
 	"encoding/json"
-	stderrors "errors"
+	"errors"
 )
-
-// Error is a standard application error.
-type Error struct {
-	Kind       Kind   `json:"kind"`
-	Message    string `json:"message"`
-	WrappedErr error  `json:"wrapped_err,omitempty"`
-}
-
-// Error returns the JSON representation of the application error.
-func (e *Error) Error() string {
-	if e == nil {
-		return "<nil>"
-	}
-
-	data, err := json.Marshal(e)
-	if err != nil {
-		return e.Message
-	}
-	return string(data)
-}
-
-// Unwrap returns the wrapped error.
-func (e *Error) Unwrap() error {
-	if e == nil {
-		return nil
-	}
-	return e.WrappedErr
-}
-
-// NewError returns a standard Go error with the given message.
-func NewError(message string) error {
-	return stderrors.New(message)
-}
 
 // Kind defines the kind or class of an error.
 type Kind uint8
 
 // Transport-agnostic error kinds.
 const (
-	Other        Kind = iota // Unclassified error.
-	Internal                 // Internal server error.
-	Conflict                 // Conflict with the current state.
-	Invalid                  // Invalid input.
-	NotFound                 // Requested entity was not found.
-	Unauthorized             // Authentication is required or failed.
-	Forbidden                // The operation is not permitted.
+	Other        Kind = iota // Unclassified error
+	Internal                 // Internal error
+	Conflict                 // Conflict with existing state
+	Invalid                  // Invalid input
+	NotFound                 // Entity not found
+	Unauthorized             // Missing or bad credentials
+	Forbidden                // Not permitted
 )
 
-// String returns the human-readable description of the error kind.
-func (k Kind) String() string {
-	switch k {
-	case Other:
-		return "unclassified error"
-	case Internal:
-		return "internal error"
-	case Conflict:
-		return "conflict"
-	case Invalid:
-		return "invalid input"
-	case NotFound:
-		return "entity not found"
-	case Unauthorized:
-		return "unauthorized"
-	case Forbidden:
-		return "forbidden"
-	default:
-		return "unknown error kind"
-	}
+var kindNames = [...]string{
+	Other:        "unclassified error",
+	Internal:     "internal error",
+	Conflict:     "conflict",
+	Invalid:      "invalid input",
+	NotFound:     "entity not found",
+	Unauthorized: "unauthorized",
+	Forbidden:    "forbidden",
 }
 
-// MarshalJSON encodes the human-readable error kind.
+// String returns the human-readable name of the kind.
+func (k Kind) String() string {
+	if int(k) < len(kindNames) {
+		return kindNames[k]
+	}
+	return "unknown error kind"
+}
+
+// MarshalJSON encodes the kind as its name.
 func (k Kind) MarshalJSON() ([]byte, error) {
 	return json.Marshal(k.String())
 }
 
-// E constructs an application error from a kind, message, and/or wrapped error.
-// Arguments of other types are ignored; when an argument type is repeated, the
-// last value takes precedence.
+// Error defines a standard application error.
+type Error struct {
+	Kind       Kind   `json:"kind"`
+	Message    string `json:"message"`
+	WrappedErr error  `json:"wrapped_err,omitempty"`
+}
+
+// Error returns the JSON representation of the error.
+func (e *Error) Error() string {
+	b, err := json.Marshal(e)
+	if err != nil {
+		return e.Kind.String() + ": " + e.Message
+	}
+	return string(b)
+}
+
+// Unwrap returns the wrapped error.
+func (e *Error) Unwrap() error {
+	return e.WrappedErr
+}
+
+// MarshalJSON keeps the wrapped error's details: an *Error is nested as an
+// object, and any other error is written as its message.
+func (e Error) MarshalJSON() ([]byte, error) {
+	// alias has the same fields but no methods, which avoids recursion.
+	type alias Error
+
+	out := struct {
+		alias
+		WrappedErr any `json:"wrapped_err,omitempty"`
+	}{alias: alias(e)}
+
+	switch wrapped := e.WrappedErr.(type) {
+	case nil:
+	case *Error:
+		out.WrappedErr = wrapped
+	default:
+		out.WrappedErr = wrapped.Error()
+	}
+
+	return json.Marshal(out)
+}
+
+// E builds an *Error from any mix of Kind, error and string arguments.
+// Arguments of other types are ignored.
 func E(args ...interface{}) error {
-	err := &Error{}
+	e := &Error{}
 	for _, arg := range args {
-		switch value := arg.(type) {
+		switch arg := arg.(type) {
 		case Kind:
-			err.Kind = value
+			e.Kind = arg
 		case error:
-			err.WrappedErr = value
+			e.WrappedErr = arg
 		case string:
-			err.Message = value
+			e.Message = arg
 		}
 	}
-	return err
+	return e
+}
+
+// NewError returns a standard Go error with the given text.
+func NewError(e string) error {
+	return errors.New(e)
 }
 
 // NewInternalServerError creates a new internal server error.
-func NewInternalServerError(message string) error {
-	return E(Internal, message)
-}
-
-// NewNotFoundError creates a new not found error.
-func NewNotFoundError(message string) error {
-	return E(NotFound, message)
-}
-
-// NewInvalidParamsError creates a new invalid-parameters error.
-func NewInvalidParamsError(message string) error {
-	return E(Invalid, message)
-}
-
-// NewUnauthorizedError creates a new unauthorized error.
-func NewUnauthorizedError(message string) error {
-	return E(Unauthorized, message)
-}
-
-// NewForbiddenError creates a new forbidden error.
-func NewForbiddenError(message string) error {
-	return E(Forbidden, message)
+func NewInternalServerError(msg string) error {
+	return E(Internal, msg)
 }
 
 // NewConflictError creates a new conflict error.
-func NewConflictError(message string) error {
-	return E(Conflict, message)
+func NewConflictError(msg string) error {
+	return E(Conflict, msg)
 }
 
+// NewInvalidParamsError creates a new invalid parameters error.
+func NewInvalidParamsError(msg string) error {
+	return E(Invalid, msg)
+}
+
+// NewNotFoundError creates a new not found error.
+func NewNotFoundError(msg string) error {
+	return E(NotFound, msg)
+}
+
+// NewUnauthorizedError creates a new unauthorized error.
+func NewUnauthorizedError(msg string) error {
+	return E(Unauthorized, msg)
+}
+
+// NewForbiddenError creates a new forbidden error.
+func NewForbiddenError(msg string) error {
+	return E(Forbidden, msg)
+}
+
+// As and Is re-export the standard library helpers.
 var (
-	As = stderrors.As
-	Is = stderrors.Is
+	As = errors.As
+	Is = errors.Is
 )
